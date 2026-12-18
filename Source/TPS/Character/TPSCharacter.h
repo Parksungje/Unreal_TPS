@@ -5,8 +5,7 @@
 #include "TPSCharacter.generated.h"
 
 struct FInputActionValue;
-class AWeapon;
-class UTPSAnimInstance;
+class UTPSCombatComponent;
 
 UCLASS()
 class TPS_API ATPSCharacter : public ACharacter
@@ -18,9 +17,7 @@ public:
 
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
-	void AttachWeapon(TSubclassOf<AWeapon> NewWeapon);
-	void StartReloading();
-	void FinishReloading();
+	UTPSCombatComponent* GetCombat() const { return Combat; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -32,13 +29,8 @@ protected:
 	void Input_StopFire(const FInputActionValue& InputValue);
 	void Input_Reload(const FInputActionValue& InputValue);
 
-	UTPSAnimInstance* GetTPSAnimInstance() const;
-
-	UPROPERTY(EditAnywhere, Category = Weapon)
-	TSubclassOf<AWeapon> WeaponClass;
-
-	UPROPERTY(EditAnywhere, Category = Weapon)
-	TObjectPtr<AWeapon> EquipWeapon;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
+	TObjectPtr<UTPSCombatComponent> Combat;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 	TObjectPtr<class USpringArmComponent> SpringArm;
@@ -72,8 +64,4 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = Input)
 	TObjectPtr<class UInputAction> ReloadAction;
-
-private:
-	FTimerHandle ReloadTimerHandle;
-	bool bIsReloading = false;
 };

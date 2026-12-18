@@ -5,10 +5,7 @@
 #include "InputMappingContext.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
-#include "Animation/TPSAnimInstance.h"
-#include "Engine/SkeletalMeshSocket.h"
-#include "TimerManager.h"
-#include "Weapon/Weapon.h"
+#include "Combat/TPSCombatComponent.h"
 
 namespace
 {
@@ -46,12 +43,7 @@ ATPSCharacter::ATPSCharacter()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(SpringArm);
 
-	static ConstructorHelpers::FClassFinder<AWeapon> WeaponClassRef(
-		TEXT("/Script/Engine.Blueprint'/Game/BluePrints/BP_Weapon.BP_Weapon_C'"));
-	if (WeaponClassRef.Succeeded())
-	{
-		WeaponClass = WeaponClassRef.Class;
-	}
+	Combat = CreateDefaultSubobject<UTPSCombatComponent>(TEXT("Combat"));
 
 	GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 
@@ -75,8 +67,6 @@ ATPSCharacter::ATPSCharacter()
 void ATPSCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-
-	AttachWeapon(WeaponClass ? WeaponClass : TSubclassOf<AWeapon>(AWeapon::StaticClass()));
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 
@@ -107,54 +97,6 @@ void ATPSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &ATPSCharacter::Input_Reload);
 }
 
-void ATPSCharacter::AttachWeapon(TSubclassOf<AWeapon> NewWeapon)
-{
-	if (!NewWeapon)
-		return;
-
-	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.Owner = this;
-	EquipWeapon = GetWorld()->SpawnActor<AWeapon>(NewWeapon, SpawnParameters);
-
-	const USkeletalMeshSocket* WeaponSocket = GetMesh()->GetSocketByName(TEXT("WeaponSocket"));
-	if (WeaponSocket && EquipWeapon)
-	{
-		WeaponSocket->AttachActor(EquipWeapon, GetMesh());
-	}
-}
-
-void ATPSCharacter::StartReloading()
-{
-	if (EquipWeapon == nullptr || bIsReloading || !EquipWeapon->CanReload())
-		return;
-
-	bIsReloading = true;
-	EquipWeapon->StopFire();
-
-	if (UTPSAnimInstance* AnimInstance = GetTPSAnimInstance())
-	{
-		AnimInstance->PlayReloadMontage();
-	}
-
-	GetWorldTimerManager().SetTimer(ReloadTimerHandle, this, &ATPSCharacter::FinishReloading,
-		EquipWeapon->GetReloadingDelayTime(), false);
-}
-
-void ATPSCharacter::FinishReloading()
-{
-	bIsReloading = false;
-
-	if (EquipWeapon)
-	{
-		EquipWeapon->Reload();
-	}
-
-	if (UTPSAnimInstance* AnimInstance = GetTPSAnimInstance())
-	{
-		AnimInstance->StopAllMontages(0.2f);
-	}
-}
-
 void ATPSCharacter::Input_Move(const FInputActionValue& InputValue)
 {
 	const FVector2D MovementVector = InputValue.Get<FVector2D>();
@@ -178,31 +120,15 @@ void ATPSCharacter::Input_Sprint(const FInputActionValue& InputValue)
 
 void ATPSCharacter::Input_Fire(const FInputActionValue& InputValue)
 {
-	if (EquipWeapon == nullptr || bIsReloading)
-		return;
-
-	EquipWeapon->StartFire(this);
-
-	if (UTPSAnimInstance* AnimInstance = GetTPSAnimInstance())
-	{
-		AnimInstance->PlayFireMontage();
-	}
+	Combat->StartFire();
 }
 
 void ATPSCharacter::Input_StopFire(const FInputActionValue& InputValue)
 {
-	if (EquipWeapon)
-	{
-		EquipWeapon->StopFire();
-	}
+	Combat->StopFire();
 }
 
 void ATPSCharacter::Input_Reload(const FInputActionValue& InputValue)
 {
-	StartReloading();
-}
-
-UTPSAnimInstance* ATPSCharacter::GetTPSAnimInstance() const
-{
-	return Cast<UTPSAnimInstance>(GetMesh()->GetAnimInstance());
+	Combat->StartReloading();
 }

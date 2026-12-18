@@ -23,7 +23,8 @@ Unreal Engine 5 C++로 만든 **3인칭 슈팅(TPS) 기본기 연습 프로젝�
 
 ```
 Source/TPS/
-├── Character/     ATPSCharacter (입력, 카메라, 무기 장착, 재장전)
+├── Character/     ATPSCharacter (입력, 카메라, 이동)
+├── Combat/        UTPSCombatComponent (무기 장착, 발사, 재장전)
 ├── Weapon/        AWeapon (발사 방식, 탄약), ABullet
 ├── Animation/     플레이어·적 AnimInstance
 ├── Private/Enemy/ ATPSEnemy
