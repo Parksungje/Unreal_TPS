@@ -1,6 +1,3 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "Character/TPSCharacter.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFrameWork/CharacterMovementComponent.h"
@@ -12,15 +9,13 @@
 #include "Engine/SkeletalMeshSocket.h"
 #include "Weapon/Weapon.h"
 
-// Sets default values
 ATPSCharacter::ATPSCharacter()
 {
- 	// Set this character to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
 	PrimaryActorTick.bCanEverTick = true;
 
 	bUseControllerRotationYaw = true;
 
-	JumpMaxCount = 2; //더블 점프
+	JumpMaxCount = 2;
 
 	GetMesh()->SetRelativeLocation(FVector(0.0f, 0.0f, -88.0f));
 	GetMesh()->SetRelativeRotation(FRotator(0.0f, -99.0f, -00.0f));
@@ -111,7 +106,6 @@ ATPSCharacter::ATPSCharacter()
 
 
 
-// Called when the game starts or when spawned
 void ATPSCharacter::BeginPlay()
 {
 	//Spawn Weapon
@@ -139,14 +133,12 @@ void ATPSCharacter::BeginPlay()
 	}
 }
 
-// Called every frame
 void ATPSCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
 }
 
-// Called to bind functionality to input
 void ATPSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
