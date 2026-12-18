@@ -4,9 +4,6 @@
 #include "GameFramework/GameModeBase.h"
 #include "TPSGameMode.generated.h"
 
-/**
- * 
- */
 UCLASS()
 class TPS_API ATPSGameMode : public AGameModeBase
 {

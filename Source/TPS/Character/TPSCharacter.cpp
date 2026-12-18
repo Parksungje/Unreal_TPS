@@ -1,33 +1,41 @@
 #include "Character/TPSCharacter.h"
 #include "GameFramework/SpringArmComponent.h"
-#include "GameFrameWork/CharacterMovementComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/CameraComponent.h"
 #include "InputMappingContext.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Animation/TPSAnimInstance.h"
 #include "Engine/SkeletalMeshSocket.h"
+#include "TimerManager.h"
 #include "Weapon/Weapon.h"
+
+namespace
+{
+	template <typename T>
+	T* LoadObjectRef(const TCHAR* Path)
+	{
+		ConstructorHelpers::FObjectFinder<T> Finder(Path);
+		return Finder.Succeeded() ? Finder.Object : nullptr;
+	}
+}
 
 ATPSCharacter::ATPSCharacter()
 {
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
 
 	bUseControllerRotationYaw = true;
-
 	JumpMaxCount = 2;
 
 	GetMesh()->SetRelativeLocation(FVector(0.0f, 0.0f, -88.0f));
-	GetMesh()->SetRelativeRotation(FRotator(0.0f, -99.0f, -00.0f));
+	GetMesh()->SetRelativeRotation(FRotator(0.0f, -99.0f, 0.0f));
 
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MeshRef(TEXT(
-		"/Script/Engine.SkeletalMesh'/Game/Art/MilitaryCharDark/MW_Style2_Male.MW_Style2_Male'"));
-	if (MeshRef.Succeeded())
+	if (USkeletalMesh* Mesh = LoadObjectRef<USkeletalMesh>(
+		TEXT("/Script/Engine.SkeletalMesh'/Game/Art/MilitaryCharDark/MW_Style2_Male.MW_Style2_Male'")))
 	{
-		GetMesh()->SetSkeletalMesh(MeshRef.Object);
+		GetMesh()->SetSkeletalMesh(Mesh);
 	}
 
-	//SpringArm
 	SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
 	SpringArm->SetupAttachment(GetRootComponent());
 	SpringArm->TargetArmLength = 500.0f;
@@ -35,170 +43,116 @@ ATPSCharacter::ATPSCharacter()
 	SpringArm->bUsePawnControlRotation = true;
 	SpringArm->SocketOffset = FVector(0.0f, 50.0f, 50.0f);
 
-	//Camera
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(SpringArm);
 
-	//Weapon class
-	static ConstructorHelpers::FClassFinder<AWeapon> WeaponClassRef(TEXT(
-		"/Script/Engine.Blueprint'/Game/BluePrints/BP_Weapon.BP_Weapon_C'"));
-
-#pragma region InputSystem
-	static ConstructorHelpers::FObjectFinder<UInputMappingContext> IMCDefaultRef(TEXT(
-		"/Script/EnhancedInput.InputMappingContext'/Game/Input/IMC_Default.IMC_Default'"));
-	if (IMCDefaultRef.Succeeded())
+	static ConstructorHelpers::FClassFinder<AWeapon> WeaponClassRef(
+		TEXT("/Script/Engine.Blueprint'/Game/BluePrints/BP_Weapon.BP_Weapon_C'"));
+	if (WeaponClassRef.Succeeded())
 	{
-		IMCDefault = IMCDefaultRef.Object;
+		WeaponClass = WeaponClassRef.Class;
 	}
 
 	GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 
-	static ConstructorHelpers::FClassFinder<UAnimInstance> AnimInstanceRef(TEXT(
-		"/Script/Engine.AnimBlueprint'/Game/Animation/ABP_Character.ABP_Character_C'"));
+	static ConstructorHelpers::FClassFinder<UAnimInstance> AnimInstanceRef(
+		TEXT("/Script/Engine.AnimBlueprint'/Game/Animation/ABP_Character.ABP_Character_C'"));
 	if (AnimInstanceRef.Succeeded())
 	{
 		GetMesh()->SetAnimClass(AnimInstanceRef.Class);
 	}
 
-	static ConstructorHelpers::FObjectFinder<UInputAction> JumpActionRef(TEXT(
-		"/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Jump.IA_Jump'"));
-	if (JumpActionRef.Succeeded())
-	{
-		JumpAction = JumpActionRef.Object;
-	}
-
-	static ConstructorHelpers::FObjectFinder<UInputAction> MoveActionRef(TEXT(
-		"/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Move.IA_Move'"));
-	if (MoveActionRef.Succeeded())
-	{
-		MoveAction = MoveActionRef.Object;
-	}
-
-	static ConstructorHelpers::FObjectFinder<UInputAction> TurnActionRef(TEXT(
-		"/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Turn.IA_Turn'"));
-	if (TurnActionRef.Succeeded())
-	{
-		TurnAction = TurnActionRef.Object;
-	}
-
-	static ConstructorHelpers::FObjectFinder<UInputAction> SprintActionRef(TEXT(
-		"/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Sprint.IA_Sprint'"));	
-	if (SprintActionRef.Succeeded())
-	{
-		SprintAction = SprintActionRef.Object;
-	}
-
-	static ConstructorHelpers::FObjectFinder<UInputAction> FireActionRef(TEXT(
-		"/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Fire.IA_Fire'"));
-	if (FireActionRef.Succeeded())
-	{
-		FireAction = FireActionRef.Object;
-	}
-	static ConstructorHelpers::FObjectFinder<UInputAction> ReloadActionRef(TEXT(
-		"/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Fire.IA_Fire'"));
-	if (ReloadActionRef.Succeeded())
-	{
-		ReloadAction = ReloadActionRef.Object;
-	}
-#pragma endregion
-
+	IMCDefault = LoadObjectRef<UInputMappingContext>(
+		TEXT("/Script/EnhancedInput.InputMappingContext'/Game/Input/IMC_Default.IMC_Default'"));
+	JumpAction = LoadObjectRef<UInputAction>(TEXT("/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Jump.IA_Jump'"));
+	MoveAction = LoadObjectRef<UInputAction>(TEXT("/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Move.IA_Move'"));
+	TurnAction = LoadObjectRef<UInputAction>(TEXT("/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Turn.IA_Turn'"));
+	SprintAction = LoadObjectRef<UInputAction>(TEXT("/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Sprint.IA_Sprint'"));
+	FireAction = LoadObjectRef<UInputAction>(TEXT("/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Fire.IA_Fire'"));
+	ReloadAction = LoadObjectRef<UInputAction>(TEXT("/Script/EnhancedInput.InputAction'/Game/Input/Actions/IA_Reload.IA_Reload'"));
 }
-
-
 
 void ATPSCharacter::BeginPlay()
 {
-	//Spawn Weapon
-	if (WeaponClass)
-	{
-		AttachWeapon(WeaponClass);
-	}
-	else
-	{
-		AttachWeapon(AWeapon::StaticClass());
-	}
-
 	Super::BeginPlay();
-	GetCharacterMovement()->MaxWalkSpeed = 300.0f;
-	APlayerController* PlayerController = Cast<APlayerController>(GetController());
-	if (PlayerController)
-	{
-		UEnhancedInputLocalPlayerSubsystem* SubSystem =
-			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer());
 
-		if (SubSystem)
+	AttachWeapon(WeaponClass ? WeaponClass : TSubclassOf<AWeapon>(AWeapon::StaticClass()));
+
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+
+	if (const APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer()))
 		{
-			SubSystem->AddMappingContext(IMCDefault, 0);
+			Subsystem->AddMappingContext(IMCDefault, 0);
 		}
 	}
-}
-
-void ATPSCharacter::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
-
 }
 
 void ATPSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
-	UEnhancedInputComponent* EnhanedInputComponent =
-		CastChecked<UEnhancedInputComponent>(PlayerInputComponent);
-	if (EnhanedInputComponent)
-	{
-		EnhanedInputComponent->BindAction(JumpAction, ETriggerEvent::Triggered, this, 
-			&ACharacter::Jump);
-		EnhanedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, 
-			&ACharacter::StopJumping);
-		EnhanedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, 
-			&ATPSCharacter::Input_Move);
-		EnhanedInputComponent->BindAction(TurnAction, ETriggerEvent::Triggered, this, 
-			&ATPSCharacter::Input_Turn);
-		EnhanedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this,
-			&ATPSCharacter::Input_Sprint);
-		EnhanedInputComponent->BindAction(SprintAction, ETriggerEvent::Completed, this,
-			&ATPSCharacter::Input_Sprint);
-		EnhanedInputComponent->BindAction(FireAction, ETriggerEvent::Triggered, this,
-			&ATPSCharacter::Input_Fire);
-		EnhanedInputComponent->BindAction(FireAction, ETriggerEvent::Triggered, this,
-			&ATPSCharacter::Input_Reload);
-	}
+	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(PlayerInputComponent);
 
+	Input->BindAction(JumpAction, ETriggerEvent::Triggered, this, &ACharacter::Jump);
+	Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ATPSCharacter::Input_Move);
+	Input->BindAction(TurnAction, ETriggerEvent::Triggered, this, &ATPSCharacter::Input_Turn);
+	Input->BindAction(SprintAction, ETriggerEvent::Started, this, &ATPSCharacter::Input_Sprint);
+	Input->BindAction(SprintAction, ETriggerEvent::Completed, this, &ATPSCharacter::Input_Sprint);
+	Input->BindAction(FireAction, ETriggerEvent::Started, this, &ATPSCharacter::Input_Fire);
+	Input->BindAction(FireAction, ETriggerEvent::Completed, this, &ATPSCharacter::Input_StopFire);
+	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &ATPSCharacter::Input_Reload);
 }
 
-void ATPSCharacter::AttachWeapon(TSubclassOf<class AWeapon> NewWeapon)
+void ATPSCharacter::AttachWeapon(TSubclassOf<AWeapon> NewWeapon)
 {
-	if (NewWeapon)
-	{
-		FActorSpawnParameters PawnParams;
-		PawnParams.Owner = this;
-		EquipWeapon = GetWorld()->SpawnActor<AWeapon>(NewWeapon, PawnParams);
+	if (!NewWeapon)
+		return;
 
-		const USkeletalMeshSocket* WeaponSocket = GetMesh()->GetSocketByName("WeaponSocket");
-		if (WeaponSocket && EquipWeapon)
-		{
-			WeaponSocket->AttachActor(EquipWeapon, GetMesh());
-		}
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.Owner = this;
+	EquipWeapon = GetWorld()->SpawnActor<AWeapon>(NewWeapon, SpawnParameters);
+
+	const USkeletalMeshSocket* WeaponSocket = GetMesh()->GetSocketByName(TEXT("WeaponSocket"));
+	if (WeaponSocket && EquipWeapon)
+	{
+		WeaponSocket->AttachActor(EquipWeapon, GetMesh());
 	}
 }
 
 void ATPSCharacter::StartReloading()
 {
-	UTPSAnimInstance* AnimInstance = Cast<UTPSAnimInstance>(GetMesh()->GetAnimInstance());
-	if (AnimInstance == nullptr)
+	if (EquipWeapon == nullptr || bIsReloading || !EquipWeapon->CanReload())
 		return;
 
-	AnimInstance->PlayReloadMontage();
+	bIsReloading = true;
+	EquipWeapon->StopFire();
+
+	if (UTPSAnimInstance* AnimInstance = GetTPSAnimInstance())
+	{
+		AnimInstance->PlayReloadMontage();
+	}
+
+	GetWorldTimerManager().SetTimer(ReloadTimerHandle, this, &ATPSCharacter::FinishReloading,
+		EquipWeapon->GetReloadingDelayTime(), false);
 }
 
 void ATPSCharacter::FinishReloading()
 {
-	UTPSAnimInstance* AnimInstance = Cast<UTPSAnimInstance>(GetMesh()->GetAnimInstance());
-	if (AnimInstance == nullptr)
-		return;
+	bIsReloading = false;
 
-	AnimInstance->StopAllMontages(false);
+	if (EquipWeapon)
+	{
+		EquipWeapon->Reload();
+	}
+
+	if (UTPSAnimInstance* AnimInstance = GetTPSAnimInstance())
+	{
+		AnimInstance->StopAllMontages(0.2f);
+	}
 }
 
 void ATPSCharacter::Input_Move(const FInputActionValue& InputValue)
@@ -219,22 +173,27 @@ void ATPSCharacter::Input_Turn(const FInputActionValue& InputValue)
 
 void ATPSCharacter::Input_Sprint(const FInputActionValue& InputValue)
 {
-	if (InputValue.Get<bool>())
-	{
-		GetCharacterMovement()->MaxWalkSpeed = 2000.0f;
-	}
-	else
-	{
-		GetCharacterMovement()->MaxWalkSpeed = 5000.0f;
-	}
+	GetCharacterMovement()->MaxWalkSpeed = InputValue.Get<bool>() ? SprintSpeed : WalkSpeed;
 }
 
 void ATPSCharacter::Input_Fire(const FInputActionValue& InputValue)
 {
-	UTPSAnimInstance* AnimInstance = Cast<UTPSAnimInstance>(GetMesh()->GetAnimInstance());
-	if (AnimInstance)
+	if (EquipWeapon == nullptr || bIsReloading)
+		return;
+
+	EquipWeapon->StartFire(this);
+
+	if (UTPSAnimInstance* AnimInstance = GetTPSAnimInstance())
 	{
 		AnimInstance->PlayFireMontage();
+	}
+}
+
+void ATPSCharacter::Input_StopFire(const FInputActionValue& InputValue)
+{
+	if (EquipWeapon)
+	{
+		EquipWeapon->StopFire();
 	}
 }
 
@@ -243,3 +202,7 @@ void ATPSCharacter::Input_Reload(const FInputActionValue& InputValue)
 	StartReloading();
 }
 
+UTPSAnimInstance* ATPSCharacter::GetTPSAnimInstance() const
+{
+	return Cast<UTPSAnimInstance>(GetMesh()->GetAnimInstance());
+}

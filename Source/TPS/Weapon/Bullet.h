@@ -12,22 +12,17 @@ class TPS_API ABullet : public AActor
 public:
 	ABullet();
 
+	void Fire(const FVector& Direction) const;
+
 protected:
 	virtual void BeginPlay() override;
 
-public:
-	virtual void Tick(float DeltaTime) override;
-
-public:
-	void Fire(const FVector& Direction) const;
-
-	void PlayHitEffect(FTransform HitTransform);
-
 	UFUNCTION()
 	void OnBulletHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
-		UPrimitiveComponent* OtherComp, FVector NormalImpulse,
-		const FHitResult& Hit);
-protected:
+		UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
+
+	void PlayHitEffect(const FTransform& HitTransform) const;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 	TObjectPtr<class USphereComponent> SphereCollision;
 

@@ -1,169 +1,146 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "Weapon/Weapon.h"
 #include "Character/TPSCharacter.h"
 #include "Weapon/Bullet.h"
-#include "Particles/ParticleSystem.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
 #include "Kismet/GameplayStatics.h"
+#include "Particles/ParticleSystem.h"
+#include "TimerManager.h"
 
 AWeapon::AWeapon()
 {
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
 
 	MeshComponent = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("WeaponMesh"));
 	SetRootComponent(MeshComponent);
 
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MeshRef(TEXT("/Script/Engine.SkeletalMesh'/Game/Art/FPS_Weapon_Bundle/Weapons/Meshes/AR4/SK_AR4.SK_AR4'"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MeshRef(
+		TEXT("/Script/Engine.SkeletalMesh'/Game/Art/FPS_Weapon_Bundle/Weapons/Meshes/AR4/SK_AR4.SK_AR4'"));
 	if (MeshRef.Succeeded())
 	{
 		MeshComponent->SetSkeletalMesh(MeshRef.Object);
 	}
 
-	static ConstructorHelpers::FObjectFinder<UParticleSystem> HitEffectRef(TEXT("/Script/Engine.ParticleSystem'/Game/_Art/Effect/PT_Effect.PT_Effect'"));
+	static ConstructorHelpers::FObjectFinder<UParticleSystem> HitEffectRef(
+		TEXT("/Script/Engine.ParticleSystem'/Game/_Art/Effect/PT_Effect.PT_Effect'"));
 	if (HitEffectRef.Succeeded())
 	{
 		HitEffect = HitEffectRef.Object;
 	}
-
-	Firetype = EFireType::EF_LineTrace;
 }
 
 void AWeapon::BeginPlay()
 {
 	Super::BeginPlay();
 
-	SetAmmoRemainCount(AmmoMaxCount);
-
+	AmmoRemainCount = AmmoMaxCount;
 }
 
-void AWeapon::Tick(float DeltaTime)
+void AWeapon::StartFire(ATPSCharacter* OwnerCharacter)
 {
-	Super::Tick(DeltaTime);
+	if (OwnerCharacter == nullptr)
+		return;
 
-}
+	Shooter = OwnerCharacter;
 
-void AWeapon::StartFire(TWeakObjectPtr<class ATPSCharacter> OWnerCharacter)
-{
-	ATPSCharacter* Character = OWnerCharacter.Get();
-	if (Character)
+	switch (Firetype)
 	{
-		switch (Firetype)
-		{
-		case EFireType::EF_Projectile:
-			GetWorldTimerManager().SetTimer(
-				FireTimerHandle,
-				[Character, this]() { FireWithProjectile(Character);  },
-				FireInterval,
-				true);
-			break;
-		case EFireType::EF_LineTrace:
-			GetWorldTimerManager().SetTimer(
-				FireTimerHandle,
-				[Character, this]() { FireWithLineTrace(Character);  },
-				FireInterval,
-				true);
-			break;
-		default:
-			break;
-		}
+	case EFireType::EF_Projectile:
+		GetWorldTimerManager().SetTimer(FireTimerHandle, this, &AWeapon::FireWithProjectile, FireInterval, true);
+		break;
+	case EFireType::EF_LineTrace:
+		GetWorldTimerManager().SetTimer(FireTimerHandle, this, &AWeapon::FireWithLineTrace, FireInterval, true);
+		break;
 	}
 }
 
 void AWeapon::StopFire()
 {
-	if (FireTimerHandle.IsValid())
+	GetWorldTimerManager().ClearTimer(FireTimerHandle);
+}
+
+void AWeapon::Reload()
+{
+	StopFire();
+	AmmoRemainCount = AmmoMaxCount;
+	ShowAmmo();
+}
+
+void AWeapon::PlayHitEffect(const FTransform& HitTransform) const
+{
+	if (HitEffect)
 	{
-		GetWorldTimerManager().ClearTimer(FireTimerHandle);
+		UGameplayStatics::SpawnEmitterAtLocation(GetWorld(), HitEffect, HitTransform);
 	}
 }
 
-void AWeapon::Reloading()
+bool AWeapon::TryConsumeAmmo(ATPSCharacter* Character)
 {
+	if (AmmoRemainCount > 0)
+	{
+		--AmmoRemainCount;
+		return true;
+	}
+
+	Character->StopAnimMontage(Character->GetCurrentMontage());
+	StopFire();
+	return false;
 }
 
-void AWeapon::FinishReloading()
+void AWeapon::FireWithProjectile()
 {
-}
-
-void AWeapon::FireWithProjectile(TWeakObjectPtr<class ATPSCharacter> OwnerCharacter)
-{
-	ATPSCharacter* Character = OwnerCharacter.Get();
-	if (Character == nullptr)
+	ATPSCharacter* Character = Shooter.Get();
+	if (Character == nullptr || !TryConsumeAmmo(Character))
 		return;
 
-	if (AmmoRamainCount <= 0)
+	const FTransform FireTransform = MeshComponent->GetSocketTransform(TEXT("FireSocket"));
+
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.Owner = Character;
+
+	ABullet* Bullet = GetWorld()->SpawnActor<ABullet>(ABullet::StaticClass(),
+		FireTransform.GetLocation(), FireTransform.Rotator(), SpawnParameters);
+	if (Bullet)
 	{
-		Character->StopAnimMontage(Character->GetCurrentMontage());
-		StopFire();
-		return;
+		Bullet->Fire(FireTransform.GetRotation().GetForwardVector());
 	}
 
-	FTransform FireTransform = MeshComponent->GetSocketTransform("FireSocket");
-	FVector Direction = FireTransform.GetRotation().GetForwardVector() * TraceDistance;
-
-	FActorSpawnParameters SpawnParameter;
-	SpawnParameter.Owner = Character;
-	ABullet* SpawnBullet = GetWorld()->SpawnActor<ABullet>(ABullet::StaticClass(),
-		SpawnParameter);
-
-	if (SpawnBullet)
-	{
-		SpawnBullet->SetActorLocation(FireTransform.GetLocation());
-		SpawnBullet->SetActorRotation(FireTransform.GetRotation());
-
-		if (Direction.Normalize())
-		{
-			SpawnBullet->Fire(Direction);
-		}
-
-		SetAmmoRemainCount(--AmmoRamainCount);
-		GEngine->AddOnScreenDebugMessage(-1, 1.0f, FColor::Cyan, FString::Printf(TEXT("AMMO Remain Count : %d"), GetAmmoRamainCount()));
-	}
+	ShowAmmo();
 }
 
-void AWeapon::PlayHitEffect(FTransform HitTransform)
+void AWeapon::FireWithLineTrace()
 {
-	UGameplayStatics::SpawnEmitterAtLocation(GetWorld(), HitEffect, HitTransform);
-}
-
-void AWeapon::FireWithLineTrace(TWeakObjectPtr<class ATPSCharacter> OwnerCharacter)
-{
-	ATPSCharacter* Character = OwnerCharacter.Get();
-	if (Character == nullptr) return;
-
-	if (AmmoRamainCount <= 0)
-	{
-		Character->StopAnimMontage(Character->GetCurrentMontage());
-		StopFire();
+	ATPSCharacter* Character = Shooter.Get();
+	if (Character == nullptr || !TryConsumeAmmo(Character))
 		return;
-	}
 
-	const FVector Start = MeshComponent->GetSocketLocation("FireSocket");
+	const FVector Start = MeshComponent->GetSocketLocation(TEXT("FireSocket"));
 	const FVector End = Start + Character->GetActorForwardVector() * TraceDistance;
 
+	FCollisionQueryParams QueryParams;
+	QueryParams.AddIgnoredActor(Character);
+	QueryParams.AddIgnoredActor(this);
+
 	FHitResult HitResult;
-	FCollisionQueryParams CollistionParams;
-	CollistionParams.AddIgnoredActor(Character);
-
-	bool HitDetected = GetWorld()->LineTraceSingleByChannel(HitResult, Start, End, ECollisionChannel::ECC_Visibility, CollistionParams);
-	if (HitDetected)
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(HitResult, Start, End, ECC_Visibility, QueryParams);
+	if (bHit)
 	{
-		if (HitResult.GetActor())
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 1.0f, FColor::Cyan, (TEXT("¶óÀÎ¤©ÀÎ")));
-		}
-
-		FTransform BulletTransform;
-		BulletTransform.SetLocation(HitResult.ImpactPoint);
-		PlayHitEffect(BulletTransform);
-		SetAmmoRemainCount(--AmmoRamainCount);
-
-		GEngine->AddOnScreenDebugMessage(-1, 1.0f, FColor::Cyan, FString::Printf(TEXT("asdfasdf")));
+		PlayHitEffect(FTransform(HitResult.ImpactPoint));
 	}
+
+	ShowAmmo();
+
 #if ENABLE_DRAW_DEBUG
-	FColor DrawColor = HitDetected ? FColor::Green : FColor::Red;
-	DrawDebugLine(GetWorld(), Start, End, DrawColor, false, 1.0f);
+	DrawDebugLine(GetWorld(), Start, End, bHit ? FColor::Green : FColor::Red, false, 1.0f);
 #endif
 }
 
+void AWeapon::ShowAmmo() const
+{
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 1.0f, FColor::Cyan,
+			FString::Printf(TEXT("Ammo: %d / %d"), AmmoRemainCount, AmmoMaxCount));
+	}
+}

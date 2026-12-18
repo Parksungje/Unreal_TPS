@@ -2,13 +2,13 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
-#include "GameFramework/Character.h"
 #include "Particles/ParticleSystem.h"
 #include "Kismet/GameplayStatics.h"
 
 ABullet::ABullet()
 {
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
+	InitialLifeSpan = 3.0f;
 
 	SphereCollision = CreateDefaultSubobject<USphereComponent>(TEXT("Collision"));
 	SetRootComponent(SphereCollision);
@@ -46,12 +46,11 @@ void ABullet::BeginPlay()
 	Super::BeginPlay();
 
 	SphereCollision->OnComponentHit.AddDynamic(this, &ABullet::OnBulletHit);
-}
 
-void ABullet::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
-
+	if (AActor* BulletOwner = GetOwner())
+	{
+		SphereCollision->IgnoreActorWhenMoving(BulletOwner, true);
+	}
 }
 
 void ABullet::Fire(const FVector& Direction) const
@@ -59,21 +58,19 @@ void ABullet::Fire(const FVector& Direction) const
 	MovementComponent->Velocity = Direction * MovementComponent->InitialSpeed;
 }
 
-void ABullet::PlayHitEffect(FTransform HitTransform)
+void ABullet::PlayHitEffect(const FTransform& HitTransform) const
 {
-	UGameplayStatics::SpawnEmitterAtLocation(GetWorld(), HitEffect, HitTransform);
+	if (HitEffect)
+	{
+		UGameplayStatics::SpawnEmitterAtLocation(GetWorld(), HitEffect, HitTransform);
+	}
 }
 
 void ABullet::OnBulletHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, FVector NormalImpulse,
 	const FHitResult& Hit)
 {
-	GEngine->AddOnScreenDebugMessage(-1, 1.0f, FColor::Cyan,
-		FString::Printf(TEXT("BULLET Hit")));
-
-	FTransform BulletTransform;
-	BulletTransform.SetLocation(Hit.ImpactPoint);
-	PlayHitEffect(BulletTransform);
+	PlayHitEffect(FTransform(Hit.ImpactPoint));
 
 	Destroy();
 }

@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "Weapon.generated.h"
 
+class ATPSCharacter;
+
 UENUM(BlueprintType)
 enum class EFireType : uint8
 {
@@ -19,32 +21,25 @@ class TPS_API AWeapon : public AActor
 public:
 	AWeapon();
 
+	virtual void StartFire(ATPSCharacter* OwnerCharacter);
+	virtual void StopFire();
+	virtual void Reload();
+
+	bool CanReload() const { return AmmoRemainCount < AmmoMaxCount; }
+	int32 GetAmmoMaxCount() const { return AmmoMaxCount; }
+	int32 GetAmmoRemainCount() const { return AmmoRemainCount; }
+	float GetReloadingDelayTime() const { return ReloadingDelayTime; }
+
+	void PlayHitEffect(const FTransform& HitTransform) const;
+
 protected:
 	virtual void BeginPlay() override;
 
-public:
-	virtual void Tick(float DeltaTime) override;
+	void FireWithProjectile();
+	void FireWithLineTrace();
+	bool TryConsumeAmmo(ATPSCharacter* Character);
+	void ShowAmmo() const;
 
-public:
-	virtual void StartFire(TWeakObjectPtr<class ATPSCharacter> OWnerCharacter);
-	virtual void StopFire();
-	virtual void Reloading();
-	virtual void FinishReloading();
-	void PlayHitEffect(FTransform HitTransform);
-protected:
-	void FireWithProjectile(TWeakObjectPtr<class ATPSCharacter> OwnerCharacter);
-	void FireWithLineTrace(TWeakObjectPtr<class ATPSCharacter> OwnerCharacter);
-public:
-	FORCEINLINE int32 GetAmmoMaxCount() { return AmmoMaxCount; }
-	FORCEINLINE int32 GetAmmoRamainCount() { return AmmoRamainCount; }
-	FORCEINLINE float GetReloadingDelayTime() { return ReloadingDelayTime; }
-
-	FORCEINLINE void SetAmmoRemainCount(int32 NewAmmoRemainCount)
-	{
-		AmmoRamainCount = NewAmmoRemainCount;
-	}
-
-protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 	TObjectPtr<class USkeletalMeshComponent> MeshComponent;
 
@@ -55,7 +50,7 @@ protected:
 	int32 AmmoMaxCount = 30;
 
 	UPROPERTY(EditAnywhere, Category = Properties)
-	int32 AmmoRamainCount = 30;
+	int32 AmmoRemainCount = 30;
 
 	UPROPERTY(EditAnywhere, Category = Properties)
 	float ReloadingDelayTime = 3.0f;
@@ -67,8 +62,9 @@ protected:
 	float FireInterval = 0.1f;
 
 	UPROPERTY(EditAnywhere, Category = Properties)
-	EFireType Firetype = EFireType::EF_Projectile;
+	EFireType Firetype = EFireType::EF_LineTrace;
 
 private:
 	FTimerHandle FireTimerHandle;
+	TWeakObjectPtr<ATPSCharacter> Shooter;
 };

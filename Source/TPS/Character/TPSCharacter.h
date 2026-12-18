@@ -5,6 +5,8 @@
 #include "TPSCharacter.generated.h"
 
 struct FInputActionValue;
+class AWeapon;
+class UTPSAnimInstance;
 
 UCLASS()
 class TPS_API ATPSCharacter : public ACharacter
@@ -14,45 +16,42 @@ class TPS_API ATPSCharacter : public ACharacter
 public:
 	ATPSCharacter();
 
-protected:
-	virtual void BeginPlay() override;
+	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
-public:	
-	virtual void Tick(float DeltaTime) override;
-
-	virtual void SetupPlayerInputComponent(class UInputComponent* 
-		PlayerInputComponent) override;
-public:
-
-	void AttachWeapon(TSubclassOf<class AWeapon> NewWeapon);
-
-public:
+	void AttachWeapon(TSubclassOf<AWeapon> NewWeapon);
 	void StartReloading();
 	void FinishReloading();
 
 protected:
-	UPROPERTY(EditAnywhere, Category = Weapon)
-	TSubclassOf<class AWeapon> WeaponClass;
+	virtual void BeginPlay() override;
+
+	void Input_Move(const FInputActionValue& InputValue);
+	void Input_Turn(const FInputActionValue& InputValue);
+	void Input_Sprint(const FInputActionValue& InputValue);
+	void Input_Fire(const FInputActionValue& InputValue);
+	void Input_StopFire(const FInputActionValue& InputValue);
+	void Input_Reload(const FInputActionValue& InputValue);
+
+	UTPSAnimInstance* GetTPSAnimInstance() const;
 
 	UPROPERTY(EditAnywhere, Category = Weapon)
-	TObjectPtr<class AWeapon> EquipWeapon;
+	TSubclassOf<AWeapon> WeaponClass;
 
-protected:
+	UPROPERTY(EditAnywhere, Category = Weapon)
+	TObjectPtr<AWeapon> EquipWeapon;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 	TObjectPtr<class USpringArmComponent> SpringArm;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 	TObjectPtr<class UCameraComponent> Camera;
 
-#pragma region InputSystem
-public:
-	void Input_Move(const FInputActionValue& InputValue);
-	void Input_Turn(const FInputActionValue& InputValue);
-	void Input_Sprint(const FInputActionValue& InputValue);
-	void Input_Fire(const FInputActionValue& InputValue);
-	void Input_Reload(const FInputActionValue& InputValue);
+	UPROPERTY(EditAnywhere, Category = Movement)
+	float WalkSpeed = 300.0f;
 
-protected:
+	UPROPERTY(EditAnywhere, Category = Movement)
+	float SprintSpeed = 2000.0f;
+
 	UPROPERTY(EditAnywhere, Category = Input)
 	TObjectPtr<class UInputMappingContext> IMCDefault;
 
@@ -73,6 +72,8 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = Input)
 	TObjectPtr<class UInputAction> ReloadAction;
-#pragma endregion
 
+private:
+	FTimerHandle ReloadTimerHandle;
+	bool bIsReloading = false;
 };

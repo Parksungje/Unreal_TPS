@@ -1,6 +1,5 @@
 #include "Animation/TPSAnimInstance.h"
 #include "Character/TPSCharacter.h"
-#include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 UTPSAnimInstance::UTPSAnimInstance()
@@ -16,7 +15,7 @@ UTPSAnimInstance::UTPSAnimInstance()
 	(TEXT("/Script/Engine.AnimMontage'/Game/Animation/AM_Reload.AM_Reload'"));
 	if (ReloadMontageObject.Succeeded())
 	{
-		ReloadMontage = FireMontageObject.Object;
+		ReloadMontage = ReloadMontageObject.Object;
 	}
 }
 
@@ -36,21 +35,14 @@ void UTPSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
 
-	if (Character == nullptr)
-		return;
-
-	if (MovementComponent == nullptr)
+	if (Character == nullptr || MovementComponent == nullptr)
 		return;
 
 	Velocity = MovementComponent->Velocity;
 
-	FVector ForwardVector = Character->GetActorForwardVector();
-	ForwardSpeed = FVector::DotProduct(Velocity, ForwardVector);
-	FVector RightVector = Character->GetActorRightVector();
-	RightSpeed = ForwardSpeed * FVector::DotProduct(Velocity, RightVector);
-
-	bShouldMove = (Velocity.Size2D() > 3.0f && MovementComponent->GetCurrentAcceleration
-	() != FVector::ZeroVector);
+	ForwardSpeed = FVector::DotProduct(Velocity, Character->GetActorForwardVector());
+	RightSpeed = FVector::DotProduct(Velocity, Character->GetActorRightVector());
+	bShouldMove = Velocity.Size2D() > 3.0f && !MovementComponent->GetCurrentAcceleration().IsZero();
 
 	bIsFalling = MovementComponent->IsFalling();
 }
